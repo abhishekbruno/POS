@@ -1,0 +1,251 @@
+import { useEffect, useState } from "react";
+
+const GST_RATE = 0.05;
+
+/* ===== STYLES ===== */
+const th = { padding: 6, border: "1px solid #ccc", background: "#f3f3f3" };
+const td = { padding: 6, border: "1px solid #ccc" };
+const btn = { padding: "2px 6px", margin: "0 2px" };
+
+function App() {
+  const [products, setProducts] = useState([]);
+  const [cart, setCart] = useState([]);
+  const [cartQty, setCartQty] = useState({});
+  const [recentBills, setRecentBills] = useState([]);
+
+  const [shop, setShop] = useState({
+    shopName: "",
+    address1: "",
+    address2: "",
+    city: ""
+  });
+
+  const [name, setName] = useState("");
+  const [stock, setStock] = useState("");
+  const [price, setPrice] = useState("");
+
+  /* ===== LOADERS ===== */
+  const loadProducts = () => {
+    fetch("http://localhost:4000/products")
+      .then(r => r.json())
+      .then(d => {
+        setProducts(d);
+        const q = {};
+        d.forEach(p => (q[p.id] = 1));
+        setCartQty(q);
+      });
+  };
+
+  const loadShop = () => {
+    fetch("http://localhost:4000/settings")
+      .then(r => r.json())
+      .then(d => setShop(s => ({ ...s, ...d })));
+  };
+
+  const loadRecentBills = () => {
+    fetch("http://localhost:4000/bills/recent")
+      .then(r => r.json())
+      .then(setRecentBills);
+  };
+
+  useEffect(() => {
+    loadProducts();
+    loadShop();
+    loadRecentBills();
+  }, []);
+
+  /* ===== INVENTORY ===== */
+  const addInventoryItem = () => {
+    if (!name || !stock || !price) return;
+
+    fetch("http://localhost:4000/products", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, stock: +stock, price: +price })
+    }).then(() => {
+      setName(""); setStock(""); setPrice("");
+      loadProducts();
+    });
+  };
+
+  const changeInvQty = (id, val) => {
+    if (val < 1) return;
+    setCartQty(q => ({ ...q, [id]: val }));
+  };
+
+  /* ===== CART ===== */
+  const addToCart = (p) => {
+    const qty = cartQty[p.id] || 1;
+    if (qty > p.stock) {
+      alert("Not enough stock");
+      return;
+    }
+
+    setCart(c => {
+      const e = c.find(i => i.id === p.id);
+      if (e) {
+        if (e.qty + qty > p.stock) {
+          alert("Stock limit reached");
+          return c;
+        }
+        return c.map(i =>
+          i.id === p.id ? { ...i, qty: i.qty + qty } : i
+        );
+      }
+      return [...c, { id: p.id, name: p.name, price: p.price, qty }];
+    });
+  };
+
+  const inc = id =>
+    setCart(c =>
+      c.map(i => {
+        const p = products.find(pr => pr.id === id);
+        if (i.id === id && i.qty < p.stock) {
+          return { ...i, qty: i.qty + 1 };
+        }
+        return i;
+      })
+    );
+
+  const dec = id =>
+    setCart(c =>
+      c.map(i => i.id === id ? { ...i, qty: i.qty - 1 } : i)
+       .filter(i => i.qty > 0)
+    );
+
+  const remove = id =>
+    setCart(c => c.filter(i => i.id !== id));
+
+  /* ===== TOTALS ===== */
+  const subTotal = cart.reduce((s, i) => s + i.qty * i.price, 0);
+  const tax = +(subTotal * GST_RATE).toFixed(2);
+  const total = +(subTotal + tax).toFixed(2);
+
+  /* ===== CHECKOUT ===== */
+  const checkout = async () => {
+    if (!cart.length) return;
+
+    const res = await fetch("http://localhost:4000/checkout", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cart, subTotal, tax, total })
+    });
+
+    const data = await res.json();
+    if (data.success) {
+      printBill(data.billId);
+      setCart([]);
+      loadProducts();
+      loadRecentBills();
+    } else {
+      alert("Checkout failed");
+    }
+  };
+
+  const printBill = (billId) => {
+    const w = window.open("", "Bill");
+    w.document.write(`
+<pre style="font-family:monospace">
+${shop.shopName}
+${shop.address1}
+${shop.address2}
+${shop.city}
+---------------------
+Bill No: ${billId}
+${new Date().toLocaleString()}
+---------------------
+${cart.map(i =>
+`${i.name}  ${i.qty} x ${i.price} = ${i.qty * i.price}`
+).join("\n")}
+---------------------
+Sub Total: ${subTotal}
+GST: ${tax}
+TOTAL: ${total}
+---------------------
+Thank You
+Visit Again
+</pre>
+<script>window.print()</script>
+    `);
+    w.document.close();
+  };
+
+  return (
+    <div style={{ padding: 20 }}>
+      <h1>Nutonium POS</h1>
+
+      {/* SHOP DETAILS */}
+      <h3>Shop Details</h3>
+      <input placeholder="Shop Name" value={shop.shopName} onChange={e => setShop({ ...shop, shopName: e.target.value })} />
+      <input placeholder="Address 1" value={shop.address1} onChange={e => setShop({ ...shop, address1: e.target.value })} />
+      <input placeholder="Address 2" value={shop.address2} onChange={e => setShop({ ...shop, address2: e.target.value })} />
+      <input placeholder="City" value={shop.city} onChange={e => setShop({ ...shop, city: e.target.value })} />
+      <button onClick={() =>
+        fetch("http://localhost:4000/settings", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(shop)
+        })
+      }>Save Shop</button>
+
+      {/* INVENTORY */}
+      <h3>Inventory</h3>
+      <input placeholder="Item" value={name} onChange={e => setName(e.target.value)} />
+      <input placeholder="Stock" value={stock} onChange={e => setStock(e.target.value)} />
+      <input placeholder="Price" value={price} onChange={e => setPrice(e.target.value)} />
+      <button onClick={addInventoryItem}>Add</button>
+
+      <table>
+        <thead>
+          <tr><th style={th}>Item</th><th style={th}>Stock</th><th style={th}>Price</th><th style={th}>Qty</th><th style={th}>Action</th></tr>
+        </thead>
+        <tbody>
+          {products.map(p => (
+            <tr key={p.id}>
+              <td style={td}>{p.name}</td>
+              <td style={td}>{p.stock}</td>
+              <td style={td}>₹{p.price}</td>
+              <td style={td}>
+                <button onClick={() => changeInvQty(p.id, cartQty[p.id] - 1)}>-</button>
+                <input style={{ width: 50 }} value={cartQty[p.id]} onChange={e => changeInvQty(p.id, +e.target.value)} />
+                <button onClick={() => changeInvQty(p.id, cartQty[p.id] + 1)}>+</button>
+              </td>
+              <td style={td}>
+                <button onClick={() => addToCart(p)}>Add</button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      {/* CART */}
+      <h3>Cart</h3>
+      <table>
+        {cart.map(i => (
+          <tr key={i.id}>
+            <td>{i.name}</td>
+            <td>
+              <button onClick={() => dec(i.id)}>-</button>
+              {i.qty}
+              <button onClick={() => inc(i.id)}>+</button>
+            </td>
+            <td>{i.price}</td>
+            <td>{i.qty * i.price}</td>
+            <td><button onClick={() => remove(i.id)}>❌</button></td>
+          </tr>
+        ))}
+      </table>
+
+      <h2>Total: ₹{total}</h2>
+      <button onClick={checkout}>Checkout</button>
+
+      {/* RECENT BILLS */}
+      <h3>Recent Bills</h3>
+      {recentBills.map(b => (
+        <div key={b.id}>Bill #{b.id} — ₹{b.total}</div>
+      ))}
+    </div>
+  );
+}
+
+export default App;
