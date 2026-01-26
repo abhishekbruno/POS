@@ -56,6 +56,26 @@ app.post("/products", (req, res) => {
   );
 });
 
+/* ===== NEW: UPDATE PRODUCT ===== */
+app.put("/products/:id", (req, res) => {
+  const { stock, price } = req.body;
+  const { id } = req.params;
+
+  db.run(
+    "UPDATE products SET stock = ?, price = ? WHERE id = ?",
+    [stock, price, id],
+    () => res.json({ success: true })
+  );
+});
+
+/* ===== NEW: DELETE PRODUCT ===== */
+app.delete("/products/:id", (req, res) => {
+  const { id } = req.params;
+  db.run("DELETE FROM products WHERE id = ?", [id], () =>
+    res.json({ success: true })
+  );
+});
+
 /* ================= SETTINGS ================= */
 
 app.get("/settings", (req, res) => {
@@ -77,14 +97,10 @@ app.post("/settings", (req, res) => {
   res.json({ success: true });
 });
 
-/* ================= CHECKOUT (FIXED) ================= */
+/* ================= CHECKOUT ================= */
 
 app.post("/checkout", (req, res) => {
   const { cart, subTotal, tax, total } = req.body;
-
-  if (!Array.isArray(cart) || cart.length === 0) {
-    return res.status(400).json({ success: false });
-  }
 
   db.serialize(() => {
     db.run("BEGIN TRANSACTION");
@@ -93,39 +109,28 @@ app.post("/checkout", (req, res) => {
       `INSERT INTO bills (sub_total, tax, total, items, created_at)
        VALUES (?, ?, ?, ?, datetime('now'))`,
       [subTotal, tax, total, JSON.stringify(cart)],
-      function (err) {
-        if (err) {
-          db.run("ROLLBACK");
-          return res.json({ success: false });
-        }
-
+      function () {
+        const billId = this.lastID;
+        
         const stmt = db.prepare(
           "UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?"
         );
 
         let failed = false;
 
-        for (const item of cart) {
-          if (!item.id || !item.qty) {
-            failed = true;
-            break;
-          }
-
-          stmt.run([item.qty, item.id, item.qty], function (err) {
-            if (err || this.changes === 0) {
-              failed = true;
-            }
+        cart.forEach(item => {
+          stmt.run([item.qty, item.id, item.qty], function () {
+            if (this.changes === 0) failed = true;
           });
-        }
+        });
 
-        stmt.finalize(err => {
-          if (failed || err) {
+        stmt.finalize(() => {
+          if (failed) {
             db.run("ROLLBACK");
             return res.json({ success: false });
           }
-
           db.run("COMMIT");
-          res.json({ success: true, billId: this.lastID });
+          res.json({ success: true, billId });
         });
       }
     );
@@ -142,6 +147,15 @@ app.get("/bills/recent", (req, res) => {
   );
 });
 
+/* ================= ALL BILLS ================= */
+
+app.get("/bills", (req, res) => {
+  db.all(
+    "SELECT * FROM bills ORDER BY id DESC",
+    [],
+    (err, rows) => res.json(rows)
+  );
+});
 app.listen(4000, () => {
   console.log("POS backend running on http://localhost:4000");
 });
