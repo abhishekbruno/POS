@@ -41,6 +41,15 @@ db.serialize(() => {
     )
   `);
 });
+/* ================= ADD MIN STOCK COLUMN ================= */
+
+db.run(
+  `ALTER TABLE products ADD COLUMN min_stock INTEGER DEFAULT 5`,
+  (err) => {
+    // Ignore error if column already exists
+  }
+);
+
 
 /* ================= PRODUCTS ================= */
 
@@ -78,6 +87,21 @@ app.delete("/products/:id", (req, res) => {
     res.json({ success: true })
   );
 });
+/* ================= LOW STOCK ALERT ================= */
+
+app.get("/inventory/low-stock", (req, res) => {
+  db.all(
+    `SELECT * FROM products WHERE stock <= min_stock`,
+    [],
+    (err, rows) => {
+      if (err) {
+        return res.status(500).json(err);
+      }
+      res.json(rows);
+    }
+  );
+});
+
 
 /* ================= SETTINGS ================= */
 

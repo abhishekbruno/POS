@@ -92,9 +92,21 @@ useEffect(() => {
       </thead>
       <tbody>
         {products.map(p => (
-          <tr key={p.id}>
+          <tr key={p.id}  style={{
+    backgroundColor:
+      p.stock <= (p.min_stock ?? 5) ? "#ffe6e6" : "white"
+  }}
+>
             <td style={{ border: "1px solid #ccc", padding: 6 }}>{p.name}</td>
-            <td style={{ border: "1px solid #ccc", padding: 6 }}>{p.stock}</td>
+            <td style={{ border: "1px solid #ccc", padding: 6 }}>
+  {p.stock}
+  {p.stock <= (p.min_stock ?? 5) && (
+    <span style={{ color: "red", fontWeight: "bold" }}>
+      {" "}⚠ Low Stock
+    </span>
+  )}
+</td>
+
             <td style={{ border: "1px solid #ccc", padding: 6 }}>
               {p.sold ?? 0}
             </td>
