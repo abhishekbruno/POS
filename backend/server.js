@@ -1,3 +1,4 @@
+
 const express = require("express");
 const sqlite3 = require("sqlite3").verbose();
 const cors = require("cors");
@@ -15,8 +16,10 @@ db.serialize(() => {
     CREATE TABLE IF NOT EXISTS products (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       name TEXT,
+      cost_price REAL,
       price REAL,
-      stock INTEGER
+      stock INTEGER, 
+      sold INTEGER DEFAULT 0  
     )
   `);
 
@@ -48,10 +51,10 @@ app.get("/products", (req, res) => {
 });
 
 app.post("/products", (req, res) => {
-  const { name, price, stock } = req.body;
+  const { name, cost_price, price, stock } = req.body;
   db.run(
-    "INSERT INTO products (name, price, stock) VALUES (?, ?, ?)",
-    [name, price, stock],
+    "INSERT INTO products (name,cost_price, price, stock) VALUES (?, ?, ?, ?)",
+    [name, cost_price, price, stock],
     () => res.json({ success: true })
   );
 });
@@ -113,15 +116,18 @@ app.post("/checkout", (req, res) => {
         const billId = this.lastID;
         
         const stmt = db.prepare(
-          "UPDATE products SET stock = stock - ? WHERE id = ? AND stock >= ?"
-        );
-
+        "UPDATE products SET stock = stock - ?, sold = sold + ? WHERE id = ? AND stock >= ?"
+);
         let failed = false;
 
         cart.forEach(item => {
-          stmt.run([item.qty, item.id, item.qty], function () {
-            if (this.changes === 0) failed = true;
-          });
+          stmt.run(
+  [item.qty, item.qty, item.id, item.qty],
+  function () {
+    if (this.changes === 0) failed = true;
+  }
+);
+
         });
 
         stmt.finalize(() => {
@@ -136,6 +142,53 @@ app.post("/checkout", (req, res) => {
     );
   });
 });
+
+
+
+
+/* ================= DAILY REPORT ================= */
+
+app.get("/reports/daily", (req, res) => {
+  const { date } = req.query; // format: YYYY-MM-DD
+
+  if (!date) {
+    return res.status(400).json({ error: "Date is required" });
+  }
+
+  const query = `
+    SELECT * FROM bills
+    WHERE DATE(created_at) = DATE(?)
+  `;
+
+  db.all(query, [date], (err, bills) => {
+    if (err) {
+      return res.status(500).json({ error: err.message });
+    }
+
+    let totalSales = 0;
+    let totalBills = bills.length;
+    let itemsSold = 0;
+
+    bills.forEach(bill => {
+      totalSales += bill.total;
+
+      const items = JSON.parse(bill.items);
+      items.forEach(item => {
+        itemsSold += item.qty;
+      });
+    });
+
+    res.json({
+      date,
+      totalBills,
+      totalSales,
+      itemsSold
+    });
+  });
+});
+
+
+
 
 /* ================= RECENT BILLS ================= */
 
@@ -156,6 +209,75 @@ app.get("/bills", (req, res) => {
     (err, rows) => res.json(rows)
   );
 });
+/* ================= SALES SUMMARY ================= */
+
+app.get("/sales/summary", (req, res) => {
+  db.serialize(() => {
+    db.get(
+      "SELECT COUNT(*) as totalBills, SUM(total) as totalSales FROM bills",
+      [],
+      (err, billsRow) => {
+        db.get(
+          "SELECT SUM(sold) as totalItemsSold FROM products",
+          [],
+          (err, soldRow) => {
+            db.all(
+              "SELECT name, sold FROM products ORDER BY sold DESC LIMIT 5",
+              [],
+              (err, topProducts) => {
+                res.json({
+                  totalBills: billsRow.totalBills || 0,
+                  totalSales: billsRow.totalSales || 0,
+                  totalItemsSold: soldRow.totalItemsSold || 0,
+                  topProducts
+                });
+              }
+            );
+          }
+        );
+      }
+    );
+  });
+});
+/* ================= PROFIT SUMMARY ================= */
+
+app.get("/profit/summary", (req, res) => {
+  db.all(
+    `
+    SELECT 
+      name,
+      cost_price,
+      price,
+      sold,
+      (cost_price * sold) AS investment,
+      (price * sold) AS revenue,
+      ((price - cost_price) * sold) AS profit
+    FROM products
+    `,
+    [],
+    (err, rows) => {
+      if (err) return res.status(500).json(err);
+
+      const totals = rows.reduce(
+        (acc, p) => {
+          acc.totalInvestment += p.investment || 0;
+          acc.totalRevenue += p.revenue || 0;
+          acc.totalProfit += p.profit || 0;
+          return acc;
+        },
+        { totalInvestment: 0, totalRevenue: 0, totalProfit: 0 }
+      );
+
+      res.json({
+        totals,
+        products: rows
+      });
+    }
+  );
+});
+
+
+
 app.listen(4000, () => {
   console.log("POS backend running on http://localhost:4000");
 });

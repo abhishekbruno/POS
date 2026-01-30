@@ -5,6 +5,9 @@ import { Link } from "react-router-dom";
 
 const GST_RATE = 0.05;
 
+
+
+
 /* ===== STYLES ===== */
 const th = { padding: 6, border: "1px solid #ccc", background: "#f3f3f3" };
 const td = { padding: 6, border: "1px solid #ccc" };
@@ -22,8 +25,6 @@ function MainPOS() {
   const [cart, setCart] = useState([]);
   const [cartQty, setCartQty] = useState({});
   const [recentBills, setRecentBills] = useState([]);
-  const [showAllBills, setShowAllBills] = useState(false);
-  const [allBills, setAllBills] = useState([]);
   const [search, setSearch] = useState("");
   const [shop, setShop] = useState({
     shopName: "",
@@ -35,6 +36,9 @@ function MainPOS() {
   const [stock, setStock] = useState("");
   const [price, setPrice] = useState("");
   const [edit, setEdit] = useState({});
+
+
+
 
   /* ===== LOADERS ===== */
   const loadProducts = () => {
@@ -62,19 +66,15 @@ function MainPOS() {
       .then(setRecentBills)
       .catch(err => console.error("Error loading recent bills:", err));
   };
-
-  const loadAllBills = () => {
-    fetch("http://localhost:4000/bills")
-      .then(r => r.json())
-      .then(setAllBills)
-      .catch(err => console.error("Error loading all bills:", err));
-  };
-
   useEffect(() => {
     loadProducts();
     loadShop();
     loadRecentBills();
   }, []);
+
+
+
+
 
   /* ===== INVENTORY ADD ===== */
   const addInventoryItem = () => {
@@ -138,6 +138,9 @@ function MainPOS() {
     }));
   };
 
+
+
+
   /* ===== CART LOGIC ===== */
   const addToCart = (p) => {
     const qty = cartQty[p.id] || 1;
@@ -164,15 +167,24 @@ function MainPOS() {
 
   const remove = id => setCart(c => c.filter(i => i.id !== id));
 
+
+
+
+
   /* ===== TOTALS ===== */
   const subTotal = cart.reduce((s, i) => s + i.qty * i.price, 0);
   const tax = +(subTotal * GST_RATE).toFixed(2);
   const total = +(subTotal + tax).toFixed(2);
 
+
+
+
   /* ===== INVENTORY SEARCH ===== */
   const filteredProducts = products.filter(p =>
     p.name.toLowerCase().includes(search.toLowerCase())
   );
+
+
 
   /* ===== CHECKOUT + RECEIPT ===== */
   const checkout = async () => {
@@ -231,6 +243,9 @@ Visit Again
     <div style={{ padding: 20, fontFamily: "Arial" }}>
       <h1>Nutonium POS</h1>
 
+
+
+
       {/* SHOP DETAILS */}
       <div style={{ marginBottom: 30 }}>
         <h2>Shop Details</h2>
@@ -267,28 +282,8 @@ Visit Again
         </button>
       </div>
 
-      {/* ADD PRODUCT */}
-      <div style={{ marginBottom: 30 }}>
-        <h2>Add New Product</h2>
-        <input
-          placeholder="Name"
-          value={name}
-          onChange={e => setName(e.target.value)}
-        />
-        <input
-          placeholder="Stock"
-          type="number"
-          value={stock}
-          onChange={e => setStock(e.target.value)}
-        />
-        <input
-          placeholder="Price"
-          type="number"
-          value={price}
-          onChange={e => setPrice(e.target.value)}
-        />
-        <button onClick={addInventoryItem}>Add</button>
-      </div>
+
+
 
       {/* INVENTORY */}
       <div style={{ marginBottom: 30 }}>
@@ -372,6 +367,11 @@ Visit Again
         </table>
       </div>
 
+
+
+
+
+
       {/* CART */}
       <div style={{ marginBottom: 30 }}>
         <h2>Cart</h2>
@@ -407,68 +407,21 @@ Visit Again
         <button onClick={checkout}>Checkout</button>
       </div>
 
+
       {/* RECENT BILLS */}
-      <div style={{ marginBottom: 30 }}>
-        <h2>Recent Bills</h2>
-        {recentBills.map(b => (
-          <div key={b.id} style={{ marginBottom: 10 }}>
-            Bill #{b.id} ₹{b.total} <Link to={`/bill/${b.id}`}>View</Link>
-          </div>
-        ))}
-      </div>
+<div style={{ marginBottom: 30 }}>
+  <h2>Recent Bills</h2>
 
-      {/* VIEW ALL BILLS BUTTON */}
-      <button
-        onClick={() => {
-          if (!showAllBills) loadAllBills();
-          setShowAllBills(!showAllBills);
-        }}
-      >
-        {showAllBills ? "Hide All Bills" : "View All Bills"}
-      </button>
-
-      {/* ALL BILLS LIST */}
-      {showAllBills && (
-        <div style={{ marginTop: 20 }}>
-          {allBills.map(b => {
-            const items = parseItems(b.items);
-            return (
-              <div key={b.id} style={{ marginBottom: 20, border: "1px solid #ccc", padding: 10 }}>
-                <h3>Bill #{b.id} ₹{b.total}</h3>
-                <p>{new Date(b.created_at).toLocaleString()}</p>
-                <details>
-                  <summary>View Items</summary>
-                  <table style={{ borderCollapse: "collapse", width: "100%" }}>
-                    <thead>
-                      <tr>
-                        <th style={th}>Item</th>
-                        <th style={th}>Price</th>
-                        <th style={th}>Qty</th>
-                        <th style={th}>Total</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {items.map((i, idx) => (
-                        <tr key={idx}>
-                          <td style={td}>{i.name}</td>
-                          <td style={td}>₹{i.price}</td>
-                          <td style={td}>{i.qty}</td>
-                          <td style={td}>₹{i.price * i.qty}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                  <p>Sub Total: ₹{b.sub_total}</p>
-                  <p>GST (5%): ₹{b.tax}</p>
-                  <p>Grand Total: ₹{b.total}</p>
-                </details>
-              </div>
-            );
-          })}
-        </div>
-      )}
+  {recentBills.map(b => (
+    <div key={b.id} style={{ marginBottom: 10 }}>
+      Bill #{b.id} ₹{b.total}{" "}
+      <Link to={`/bill/${b.id}`}>View</Link>
     </div>
+  ))}
+  </div>
+
+  </div>
   );
 }
-
-export default MainPOS;
+  
+  export default MainPOS;
