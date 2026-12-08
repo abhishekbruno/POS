@@ -21,7 +21,8 @@ Frontend
 React
 HTML, CSS, JavaScript
 Backend
-Node.js
+Node.js 20.17 or newer for the backend
+
 Express.js
 SQLite (local database)
 
